@@ -86,9 +86,18 @@
     </div>
   </main>
 
-  <script>
+<script>
     const API_BASE_URL = "/api/citas";
     document.addEventListener('DOMContentLoaded', () => { fetchAirtableRecords(true); });
+
+    // Función para formatear fechas al estilo solicitado
+    function formatDate(dateString) {
+      if (!dateString || dateString === 'To be defined') return 'To be defined';
+      const d = new Date(dateString);
+      if (isNaN(d.getTime())) return dateString;
+      return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) + 
+             ', ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
+    }
 
     async function fetchAirtableRecords(manual) {
       try {
@@ -98,15 +107,16 @@
       } catch (e) { console.error(e); }
     }
 
-    function createCard(id, fields, status) {
+    function createCard(id, fields, status, createdTime) {
       const card = document.createElement('div');
       card.className = 'bg-slate-950/90 border border-slate-800 rounded-xl p-4 shadow-lg space-y-2';
+      
       const client = fields['Cliente_Nombre'] || fields['Cliente'] || 'Unnamed';
       const phone = fields['Cliente_Telefono'] || 'N/A';
       const service = fields['Bicicleta'] || fields['Servicio'] || 'General Maintenance';
       const tech = fields['Tecnico_Nombre'] || 'Not assigned';
-      const date = fields['Fecha- Hora'] || 'To be defined';
-      const regDate = fields['createdTime'] || 'Recent';
+      const date = formatDate(fields['Fecha- Hora'] || fields['Fecha'] || 'To be defined');
+      const regDate = formatDate(createdTime);
 
       card.innerHTML = `
         <div class="flex justify-between items-start">
@@ -127,12 +137,24 @@
     function renderKanban(records) {
       document.getElementById('colPendiente').innerHTML = '<h2 class="text-sm font-bold uppercase text-amber-200">1. Pending</h2>';
       document.getElementById('colConfirmada').innerHTML = '<h2 class="text-sm font-bold uppercase text-blue-200">2. Confirmed</h2>';
-      document.getElementById('colCompletada').innerHTML = '<h2 class="text-sm font-bold uppercase text-emerald-200">3. Completed</h2>';
+      document.getElementById('colCompletada').innerHTML = '<h2 class="text-sm font-bold uppercase text-emerald-200">3. Completed (Last 3)</h2>';
+      
+      const listCompletadas = records.filter(r => (r.fields['Estado'] || '').toLowerCase().includes('complet'));
+      listCompletadas.sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime));
+
       records.forEach(r => {
         const state = (r.fields['Estado'] || '').toLowerCase();
         const status = state.includes('confirm') ? 'Confirmed' : state.includes('complet') ? 'Completed' : 'Pending';
-        const col = status === 'Confirmed' ? 'colConfirmada' : status === 'Completed' ? 'colCompletada' : 'colPendiente';
-        document.getElementById(col).appendChild(createCard(r.id, r.fields, status));
+        
+        if (status === 'Completed') return; // Se maneja aparte abajo
+        
+        const col = status === 'Confirmed' ? 'colConfirmada' : 'colPendiente';
+        document.getElementById(col).appendChild(createCard(r.id, r.fields, status, r.createdTime));
+      });
+
+      // Renderizar solo las últimas 3 completadas
+      listCompletadas.slice(0, 3).forEach(r => {
+        document.getElementById('colCompletada').appendChild(createCard(r.id, r.fields, 'Completed', r.createdTime));
       });
     }
 
